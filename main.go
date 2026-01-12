@@ -5,7 +5,6 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
-	"syscall"
 )
 
 func main() {
@@ -17,17 +16,27 @@ func main() {
 	mux.HandleFunc("DELETE /data/{key}", server.deleteDataHandler)
 	mux.HandleFunc("GET /stats", server.statsHandler)
 
+	httpServer := &http.Server{
+		Addr:    ":8080",
+		Handler: mux,
+	}
+
 	go server.backgroundWorker()
 
 	go func() {
 		sigCh := make(chan os.Signal, 1)
-		signal.Notify(sigCh, os.Interrupt, syscall.SIGTERM)
+		signal.Notify(sigCh, os.Interrupt)
 		<-sigCh
-		fmt.Println("\nShutdown signal received")
+
+		fmt.Println("\nShutting down server...")
+
 		close(server.stopCh)
-		os.Exit(0)
+
+		httpServer.Close()
 	}()
 
 	fmt.Println("Server running on :8080")
-	http.ListenAndServe(":8080", mux)
+	if err := httpServer.ListenAndServe(); err != nil {
+		fmt.Println("Server stopped")
+	}
 }
